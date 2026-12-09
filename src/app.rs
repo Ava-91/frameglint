@@ -1,0 +1,230 @@
+use crate::video::{self, VideoInfo};
+use eframe::egui;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+
+pub struct FrameglintApp {
+    input_path: Option<PathBuf>,
+    output_path: Option<PathBuf>,
+    video_info: Option<VideoInfo>,
+    start_seconds: String,
+    duration_seconds: String,
+    fps: u32,
+    width: u32,
+    status: String,
+    ffmpeg_available: bool,
+    ffprobe_available: bool,
+    conversion: Option<Receiver<Result<(), String>>>,
+}
+
+impl FrameglintApp {
+    pub fn new(_creation_context: &eframe::CreationContext<'_>) -> Self {
+        Self {
+            input_path: None,
+            output_path: None,
+            video_info: None,
+            start_seconds: "0".to_owned(),
+            duration_seconds: "5".to_owned(),
+            fps: 15,
+            width: 720,
+            status: "Choose a video to get started.".to_owned(),
+            ffmpeg_available: video::find_tool("ffmpeg").is_ok(),
+            ffprobe_available: video::find_tool("ffprobe").is_ok(),
+            conversion: None,
+        }
+    }
+
+    fn choose_video(&mut self) {
+        let selected = rfd::FileDialog::new()
+            .add_filter("Video files", &["mp4", "mov", "mkv", "webm", "avi"])
+            .pick_file();
+
+        if let Some(path) = selected {
+            self.input_path = Some(path.clone());
+            self.output_path = Some(path.with_extension("gif"));
+            self.video_info = None;
+
+            match video::probe_video(&path) {
+                Ok(info) => {
+                    self.duration_seconds = info.duration_seconds.min(5.0).to_string();
+                    self.video_info = Some(info);
+                    self.status = "Video loaded. Adjust the export settings.".to_owned();
+                }
+                Err(error) => self.status = error,
+            }
+        }
+    }
+
+    fn choose_output(&mut self) {
+        let dialog = rfd::FileDialog::new()
+            .add_filter("GIF image", &["gif"])
+            .set_file_name("frameglint.gif");
+
+        if let Some(path) = dialog.save_file() {
+            self.output_path = Some(path);
+        }
+    }
+
+    fn start_conversion(&mut self) {
+        let (Some(input), Some(output)) = (&self.input_path, &self.output_path) else {
+            self.status = "Choose both an input video and an output location.".to_owned();
+            return;
+        };
+
+        let start = match self.start_seconds.trim().parse::<f64>() {
+            Ok(value) => value,
+            Err(_) => {
+                self.status = "Start time must be a number.".to_owned();
+                return;
+            }
+        };
+        let duration = match self.duration_seconds.trim().parse::<f64>() {
+            Ok(value) => value,
+            Err(_) => {
+                self.status = "Duration must be a number.".to_owned();
+                return;
+            }
+        };
+
+        let input = input.clone();
+        let output = output.clone();
+        let fps = self.fps;
+        let width = self.width;
+        let (sender, receiver) = mpsc::channel();
+
+        self.conversion = Some(receiver);
+        self.status = "Creating your GIF…".to_owned();
+
+        thread::spawn(move || {
+            let result = video::convert_to_gif(&input, &output, start, duration, fps, width);
+            let _ = sender.send(result);
+        });
+    }
+
+    fn check_conversion(&mut self) {
+        let result = self
+            .conversion
+            .as_ref()
+            .and_then(|receiver| receiver.try_recv().ok());
+
+        if let Some(result) = result {
+            self.conversion = None;
+            self.status = match result {
+                Ok(()) => "GIF exported successfully.".to_owned(),
+                Err(error) => format!("Export failed: {error}"),
+            };
+        }
+    }
+}
+
+impl eframe::App for FrameglintApp {
+    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        self.check_conversion();
+
+        egui::CentralPanel::default().show(context, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.heading("Frameglint");
+                ui.label("Make moments move.");
+                ui.add_space(16.0);
+            });
+
+            ui.group(|ui| {
+                ui.heading("1. Choose a video");
+                if ui.button("Browse video…").clicked() && self.conversion.is_none() {
+                    self.choose_video();
+                }
+
+                if let Some(path) = &self.input_path {
+                    ui.label(path.display().to_string());
+                } else {
+                    ui.weak("MP4, MOV, MKV, WebM or AVI");
+                }
+
+                if let Some(info) = &self.video_info {
+                    ui.label(format!(
+                        "{} × {} · {:.1} seconds",
+                        info.width, info.height, info.duration_seconds
+                    ));
+                }
+            });
+
+            ui.add_space(12.0);
+
+            ui.group(|ui| {
+                ui.heading("2. Customize your GIF");
+                egui::Grid::new("export_settings")
+                    .num_columns(2)
+                    .spacing([16.0, 10.0])
+                    .show(ui, |ui| {
+                        ui.label("Start time (seconds)");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.start_seconds)
+                                .desired_width(100.0),
+                        );
+                        ui.end_row();
+
+                        ui.label("Duration (seconds)");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.duration_seconds)
+                                .desired_width(100.0),
+                        );
+                        ui.end_row();
+
+                        ui.label("Frame rate");
+                        ui.add(egui::Slider::new(&mut self.fps, 1..=60).suffix(" FPS"));
+                        ui.end_row();
+
+                        ui.label("Output width");
+                        ui.add(egui::Slider::new(&mut self.width, 64..=1920).suffix(" px"));
+                        ui.end_row();
+                    });
+                ui.label(
+                    "Height is calculated automatically to preserve the video's aspect ratio.",
+                );
+            });
+
+            ui.add_space(12.0);
+
+            ui.group(|ui| {
+                ui.heading("3. Export");
+                if ui.button("Choose output file…").clicked() && self.conversion.is_none() {
+                    self.choose_output();
+                }
+                if let Some(path) = &self.output_path {
+                    ui.label(path.display().to_string());
+                }
+
+                let tools_ready = self.ffmpeg_available && self.ffprobe_available;
+                if !tools_ready {
+                    ui.colored_label(
+                        egui::Color32::LIGHT_RED,
+                        "FFmpeg and FFprobe must be installed and available on PATH.",
+                    );
+                }
+
+                let busy = self.conversion.is_some();
+                ui.add_enabled_ui(!busy && tools_ready && self.video_info.is_some(), |ui| {
+                    if ui.button("Create GIF").clicked() {
+                        self.start_conversion();
+                    }
+                });
+
+                if busy {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Converting locally with FFmpeg…");
+                    });
+                    context.request_repaint_after(std::time::Duration::from_millis(150));
+                }
+
+                ui.separator();
+                ui.label(&self.status);
+            });
+
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                ui.weak("Your video stays on this computer. Frameglint does not upload files.");
+            });
+        });
+    }
+}
