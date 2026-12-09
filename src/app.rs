@@ -158,11 +158,17 @@ impl eframe::App for FrameglintApp {
                     .spacing([16.0, 10.0])
                     .show(ui, |ui| {
                         ui.label("Start time (seconds)");
-                        ui.add(egui::TextEdit::singleline(&mut self.start_seconds).desired_width(100.0));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.start_seconds)
+                                .desired_width(100.0),
+                        );
                         ui.end_row();
 
                         ui.label("Duration (seconds)");
-                        ui.add(egui::TextEdit::singleline(&mut self.duration_seconds).desired_width(100.0));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.duration_seconds)
+                                .desired_width(100.0),
+                        );
                         ui.end_row();
 
                         ui.label("Frame rate");
@@ -173,7 +179,9 @@ impl eframe::App for FrameglintApp {
                         ui.add(egui::Slider::new(&mut self.width, 64..=1920).suffix(" px"));
                         ui.end_row();
                     });
-                ui.label("Height is calculated automatically to preserve the video's aspect ratio.");
+                ui.label(
+                    "Height is calculated automatically to preserve the video's aspect ratio.",
+                );
             });
 
             ui.add_space(12.0);
