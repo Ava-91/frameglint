@@ -87,6 +87,15 @@ impl FrameglintApp {
             }
         };
 
+        let Some(info) = &self.video_info else {
+            self.status = "Load a valid video before exporting.".to_owned();
+            return;
+        };
+        if let Err(error) = video::validate_trim(start, duration, info.duration_seconds) {
+            self.status = error;
+            return;
+        }
+
         let input = input.clone();
         let output = output.clone();
         let fps = self.fps;
@@ -182,6 +191,12 @@ impl eframe::App for FrameglintApp {
                 ui.label(
                     "Height is calculated automatically to preserve the video's aspect ratio.",
                 );
+                if let Some(info) = &self.video_info {
+                    ui.weak(format!(
+                        "Valid range: 0–{:.2} seconds. The selected clip must end within this range.",
+                        info.duration_seconds
+                    ));
+                }
             });
 
             ui.add_space(12.0);

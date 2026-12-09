@@ -60,11 +60,55 @@ pub fn probe_video(path: &Path) -> Result<VideoInfo, String> {
         .and_then(|value| value.parse::<f64>().ok())
         .ok_or_else(|| "FFprobe did not report the video duration.".to_owned())?;
 
+    if !duration_seconds.is_finite() || duration_seconds <= 0.0 {
+        return Err("The video duration reported by FFprobe is invalid.".to_owned());
+    }
+
     Ok(VideoInfo {
         width,
         height,
         duration_seconds,
     })
+}
+
+pub fn validate_trim(
+    start_seconds: f64,
+    duration_seconds: f64,
+    video_duration_seconds: f64,
+) -> Result<(), String> {
+    if !start_seconds.is_finite()
+        || !duration_seconds.is_finite()
+        || !video_duration_seconds.is_finite()
+    {
+        return Err("Trim values must be valid finite numbers.".to_owned());
+    }
+
+    if start_seconds < 0.0 {
+        return Err("Start time cannot be negative.".to_owned());
+    }
+
+    if duration_seconds <= 0.0 {
+        return Err("Duration must be greater than zero.".to_owned());
+    }
+
+    if video_duration_seconds <= 0.0 {
+        return Err("The source video has an invalid duration.".to_owned());
+    }
+
+    if start_seconds >= video_duration_seconds {
+        return Err(format!(
+            "Start time must be before the end of the video ({video_duration_seconds:.2} seconds)."
+        ));
+    }
+
+    let end_seconds = start_seconds + duration_seconds;
+    if !end_seconds.is_finite() || end_seconds > video_duration_seconds {
+        return Err(format!(
+            "The selected clip ends at {end_seconds:.2} seconds, beyond the video duration of {video_duration_seconds:.2} seconds."
+        ));
+    }
+
+    Ok(())
 }
 
 pub fn build_filter(fps: u32, width: u32) -> String {
@@ -132,7 +176,7 @@ pub fn convert_to_gif(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_filter, convert_to_gif};
+    use super::{build_filter, convert_to_gif, validate_trim};
     use std::path::Path;
 
     #[test]
@@ -142,6 +186,29 @@ mod tests {
         assert!(filter.contains("scale=640:-1:flags=lanczos"));
         assert!(filter.contains("palettegen"));
         assert!(filter.contains("paletteuse"));
+    }
+
+    #[test]
+    fn trim_accepts_a_clip_inside_video_bounds() {
+        assert!(validate_trim(2.0, 5.0, 10.0).is_ok());
+    }
+
+    #[test]
+    fn trim_rejects_negative_start_and_zero_duration() {
+        assert!(validate_trim(-1.0, 2.0, 10.0).is_err());
+        assert!(validate_trim(1.0, 0.0, 10.0).is_err());
+    }
+
+    #[test]
+    fn trim_rejects_a_clip_that_exceeds_video_duration() {
+        assert!(validate_trim(8.0, 3.0, 10.0).is_err());
+    }
+
+    #[test]
+    fn trim_rejects_non_finite_values_and_invalid_video_duration() {
+        assert!(validate_trim(f64::NAN, 1.0, 10.0).is_err());
+        assert!(validate_trim(0.0, 1.0, f64::INFINITY).is_err());
+        assert!(validate_trim(0.0, 1.0, 0.0).is_err());
     }
 
     #[test]
