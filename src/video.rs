@@ -222,8 +222,9 @@ mod tests {
     fn each_dither_mode_maps_to_a_supported_ffmpeg_value() {
         assert!(build_filter(15, 720, DitherMode::Sierra).ends_with("dither=sierra2_4a"));
         assert!(build_filter(15, 720, DitherMode::Bayer).ends_with("dither=bayer"));
-        assert!(build_filter(15, 720, DitherMode::FloydSteinberg)
-            .ends_with("dither=floyd_steinberg"));
+        assert!(
+            build_filter(15, 720, DitherMode::FloydSteinberg).ends_with("dither=floyd_steinberg")
+        );
         assert!(build_filter(15, 720, DitherMode::None).ends_with("dither=none"));
     }
 
