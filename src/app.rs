@@ -132,10 +132,8 @@ impl FrameglintApp {
 }
 
 impl eframe::App for FrameglintApp {
-    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.check_conversion();
-
-        egui::CentralPanel::default().show(context, |ui| {
             ui.vertical_centered(|ui| {
                 ui.heading("Frameglint");
                 ui.label("Make moments move.");
@@ -261,7 +259,7 @@ impl eframe::App for FrameglintApp {
                         ui.spinner();
                         ui.label("Converting locally with FFmpeg…");
                     });
-                    context.request_repaint_after(std::time::Duration::from_millis(150));
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
                 }
 
                 ui.separator();
@@ -271,6 +269,5 @@ impl eframe::App for FrameglintApp {
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.weak("Your video stays on this computer. Frameglint does not upload files.");
             });
-        });
     }
 }
