@@ -101,7 +101,17 @@ pub fn convert_to_gif(
     let duration = duration_seconds.to_string();
     let filter = build_filter(fps, width);
     let result = Command::new("ffmpeg")
-        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &start, "-t", &duration, "-i"])
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-ss",
+            &start,
+            "-t",
+            &duration,
+            "-i",
+        ])
         .arg(input)
         .args(["-filter_complex", &filter, "-loop", "0"])
         .arg(output)
@@ -136,13 +146,27 @@ mod tests {
 
     #[test]
     fn conversion_rejects_invalid_trim_values_before_running_ffmpeg() {
-        let result = convert_to_gif(Path::new("input.mp4"), Path::new("output.gif"), -1.0, 2.0, 15, 720);
+        let result = convert_to_gif(
+            Path::new("input.mp4"),
+            Path::new("output.gif"),
+            -1.0,
+            2.0,
+            15,
+            720,
+        );
         assert!(result.is_err());
     }
 
     #[test]
     fn conversion_rejects_out_of_range_settings() {
-        let result = convert_to_gif(Path::new("input.mp4"), Path::new("output.gif"), 0.0, 2.0, 120, 720);
+        let result = convert_to_gif(
+            Path::new("input.mp4"),
+            Path::new("output.gif"),
+            0.0,
+            2.0,
+            120,
+            720,
+        );
         assert!(result.is_err());
     }
 }
