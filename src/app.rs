@@ -134,140 +134,138 @@ impl FrameglintApp {
 impl eframe::App for FrameglintApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.check_conversion();
-            ui.vertical_centered(|ui| {
-                ui.heading("Frameglint");
-                ui.label("Make moments move.");
-                ui.add_space(16.0);
-            });
+        ui.vertical_centered(|ui| {
+            ui.heading("Frameglint");
+            ui.label("Make moments move.");
+            ui.add_space(16.0);
+        });
 
-            ui.group(|ui| {
-                ui.heading("1. Choose a video");
-                if ui.button("Browse video…").clicked() && self.conversion.is_none() {
-                    self.choose_video();
-                }
+        ui.group(|ui| {
+            ui.heading("1. Choose a video");
+            if ui.button("Browse video…").clicked() && self.conversion.is_none() {
+                self.choose_video();
+            }
 
-                if let Some(path) = &self.input_path {
-                    ui.label(path.display().to_string());
-                } else {
-                    ui.weak("MP4, MOV, MKV, WebM or AVI");
-                }
+            if let Some(path) = &self.input_path {
+                ui.label(path.display().to_string());
+            } else {
+                ui.weak("MP4, MOV, MKV, WebM or AVI");
+            }
 
-                if let Some(info) = &self.video_info {
-                    ui.label(format!(
-                        "{} × {} · {:.1} seconds",
-                        info.width, info.height, info.duration_seconds
-                    ));
-                }
-            });
+            if let Some(info) = &self.video_info {
+                ui.label(format!(
+                    "{} × {} · {:.1} seconds",
+                    info.width, info.height, info.duration_seconds
+                ));
+            }
+        });
 
-            ui.add_space(12.0);
+        ui.add_space(12.0);
 
-            ui.group(|ui| {
-                ui.heading("2. Customize your GIF");
-                egui::Grid::new("export_settings")
-                    .num_columns(2)
-                    .spacing([16.0, 10.0])
-                    .show(ui, |ui| {
-                        ui.label("Start time (seconds)");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.start_seconds)
-                                .desired_width(100.0),
-                        );
-                        ui.end_row();
-
-                        ui.label("Duration (seconds)");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.duration_seconds)
-                                .desired_width(100.0),
-                        );
-                        ui.end_row();
-
-                        ui.label("Frame rate");
-                        ui.add(egui::Slider::new(&mut self.fps, 1..=60).suffix(" FPS"));
-                        ui.end_row();
-
-                        ui.label("Output width");
-                        ui.add(egui::Slider::new(&mut self.width, 64..=1920).suffix(" px"));
-                        ui.end_row();
-
-                        ui.label("Dithering");
-                        egui::ComboBox::from_id_salt("dither_mode")
-                            .selected_text(self.dither_mode.label())
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut self.dither_mode,
-                                    DitherMode::Sierra,
-                                    DitherMode::Sierra.label(),
-                                );
-                                ui.selectable_value(
-                                    &mut self.dither_mode,
-                                    DitherMode::Bayer,
-                                    DitherMode::Bayer.label(),
-                                );
-                                ui.selectable_value(
-                                    &mut self.dither_mode,
-                                    DitherMode::FloydSteinberg,
-                                    DitherMode::FloydSteinberg.label(),
-                                );
-                                ui.selectable_value(
-                                    &mut self.dither_mode,
-                                    DitherMode::None,
-                                    DitherMode::None.label(),
-                                );
-                            });
-                        ui.end_row();
-                    });
-                ui.label(
-                    "Dithering controls how colors are approximated in the GIF palette.",
-                );
-                if let Some(info) = &self.video_info {
-                    ui.weak(format!(
-                        "Valid range: 0–{:.2} seconds. The selected clip must end within this range.",
-                        info.duration_seconds
-                    ));
-                }
-            });
-
-            ui.add_space(12.0);
-
-            ui.group(|ui| {
-                ui.heading("3. Export");
-                if ui.button("Choose output file…").clicked() && self.conversion.is_none() {
-                    self.choose_output();
-                }
-                if let Some(path) = &self.output_path {
-                    ui.label(path.display().to_string());
-                }
-
-                let tools_ready = self.ffmpeg_available && self.ffprobe_available;
-                if !tools_ready {
-                    ui.colored_label(
-                        egui::Color32::LIGHT_RED,
-                        "FFmpeg and FFprobe must be installed and available on PATH.",
+        ui.group(|ui| {
+            ui.heading("2. Customize your GIF");
+            egui::Grid::new("export_settings")
+                .num_columns(2)
+                .spacing([16.0, 10.0])
+                .show(ui, |ui| {
+                    ui.label("Start time (seconds)");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.start_seconds)
+                            .desired_width(100.0),
                     );
-                }
+                    ui.end_row();
 
-                let busy = self.conversion.is_some();
-                ui.add_enabled_ui(!busy && tools_ready && self.video_info.is_some(), |ui| {
-                    if ui.button("Create GIF").clicked() {
-                        self.start_conversion();
-                    }
+                    ui.label("Duration (seconds)");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.duration_seconds)
+                            .desired_width(100.0),
+                    );
+                    ui.end_row();
+
+                    ui.label("Frame rate");
+                    ui.add(egui::Slider::new(&mut self.fps, 1..=60).suffix(" FPS"));
+                    ui.end_row();
+
+                    ui.label("Output width");
+                    ui.add(egui::Slider::new(&mut self.width, 64..=1920).suffix(" px"));
+                    ui.end_row();
+
+                    ui.label("Dithering");
+                    egui::ComboBox::from_id_salt("dither_mode")
+                        .selected_text(self.dither_mode.label())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.dither_mode,
+                                DitherMode::Sierra,
+                                DitherMode::Sierra.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.dither_mode,
+                                DitherMode::Bayer,
+                                DitherMode::Bayer.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.dither_mode,
+                                DitherMode::FloydSteinberg,
+                                DitherMode::FloydSteinberg.label(),
+                            );
+                            ui.selectable_value(
+                                &mut self.dither_mode,
+                                DitherMode::None,
+                                DitherMode::None.label(),
+                            );
+                        });
+                    ui.end_row();
                 });
+            ui.label("Dithering controls how colors are approximated in the GIF palette.");
+            if let Some(info) = &self.video_info {
+                ui.weak(format!(
+                    "Valid range: 0–{:.2} seconds. The selected clip must end within this range.",
+                    info.duration_seconds
+                ));
+            }
+        });
 
-                if busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Converting locally with FFmpeg…");
-                    });
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+        ui.add_space(12.0);
+
+        ui.group(|ui| {
+            ui.heading("3. Export");
+            if ui.button("Choose output file…").clicked() && self.conversion.is_none() {
+                self.choose_output();
+            }
+            if let Some(path) = &self.output_path {
+                ui.label(path.display().to_string());
+            }
+
+            let tools_ready = self.ffmpeg_available && self.ffprobe_available;
+            if !tools_ready {
+                ui.colored_label(
+                    egui::Color32::LIGHT_RED,
+                    "FFmpeg and FFprobe must be installed and available on PATH.",
+                );
+            }
+
+            let busy = self.conversion.is_some();
+            ui.add_enabled_ui(!busy && tools_ready && self.video_info.is_some(), |ui| {
+                if ui.button("Create GIF").clicked() {
+                    self.start_conversion();
                 }
-
-                ui.separator();
-                ui.label(&self.status);
             });
 
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                ui.weak("Your video stays on this computer. Frameglint does not upload files.");
-            });
+            if busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Converting locally with FFmpeg…");
+                });
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+            }
+
+            ui.separator();
+            ui.label(&self.status);
+        });
+
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.weak("Your video stays on this computer. Frameglint does not upload files.");
+        });
     }
 }
