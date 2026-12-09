@@ -8,6 +8,34 @@ pub struct VideoInfo {
     pub duration_seconds: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DitherMode {
+    Sierra,
+    Bayer,
+    FloydSteinberg,
+    None,
+}
+
+impl DitherMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sierra => "Sierra (smooth)",
+            Self::Bayer => "Bayer (patterned)",
+            Self::FloydSteinberg => "Floyd–Steinberg",
+            Self::None => "None (no dithering)",
+        }
+    }
+
+    fn ffmpeg_value(self) -> &'static str {
+        match self {
+            Self::Sierra => "sierra2_4a",
+            Self::Bayer => "bayer",
+            Self::FloydSteinberg => "floyd_steinberg",
+            Self::None => "none",
+        }
+    }
+}
+
 pub fn find_tool(name: &str) -> Result<PathBuf, String> {
     let output = Command::new(name)
         .arg("-version")
@@ -111,9 +139,10 @@ pub fn validate_trim(
     Ok(())
 }
 
-pub fn build_filter(fps: u32, width: u32) -> String {
+pub fn build_filter(fps: u32, width: u32, dither_mode: DitherMode) -> String {
     format!(
-        "[0:v]fps={fps},scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a"
+        "[0:v]fps={fps},scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither={}",
+        dither_mode.ffmpeg_value()
     )
 }
 
@@ -124,6 +153,7 @@ pub fn convert_to_gif(
     duration_seconds: f64,
     fps: u32,
     width: u32,
+    dither_mode: DitherMode,
 ) -> Result<(), String> {
     if !start_seconds.is_finite()
         || !duration_seconds.is_finite()
@@ -143,7 +173,7 @@ pub fn convert_to_gif(
 
     let start = start_seconds.to_string();
     let duration = duration_seconds.to_string();
-    let filter = build_filter(fps, width);
+    let filter = build_filter(fps, width, dither_mode);
     let result = Command::new("ffmpeg")
         .args([
             "-hide_banner",
@@ -176,16 +206,26 @@ pub fn convert_to_gif(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_filter, convert_to_gif, validate_trim};
+    use super::{build_filter, convert_to_gif, validate_trim, DitherMode};
     use std::path::Path;
 
     #[test]
-    fn filter_uses_requested_fps_and_width() {
-        let filter = build_filter(24, 640);
+    fn filter_uses_requested_fps_width_and_default_dither() {
+        let filter = build_filter(24, 640, DitherMode::Sierra);
         assert!(filter.contains("fps=24"));
         assert!(filter.contains("scale=640:-1:flags=lanczos"));
         assert!(filter.contains("palettegen"));
-        assert!(filter.contains("paletteuse"));
+        assert!(filter.contains("paletteuse=dither=sierra2_4a"));
+    }
+
+    #[test]
+    fn each_dither_mode_maps_to_a_supported_ffmpeg_value() {
+        assert!(build_filter(15, 720, DitherMode::Sierra).ends_with("dither=sierra2_4a"));
+        assert!(build_filter(15, 720, DitherMode::Bayer).ends_with("dither=bayer"));
+        assert!(
+            build_filter(15, 720, DitherMode::FloydSteinberg).ends_with("dither=floyd_steinberg")
+        );
+        assert!(build_filter(15, 720, DitherMode::None).ends_with("dither=none"));
     }
 
     #[test]
@@ -220,6 +260,7 @@ mod tests {
             2.0,
             15,
             720,
+            DitherMode::Sierra,
         );
         assert!(result.is_err());
     }
@@ -233,6 +274,7 @@ mod tests {
             2.0,
             120,
             720,
+            DitherMode::Sierra,
         );
         assert!(result.is_err());
     }
