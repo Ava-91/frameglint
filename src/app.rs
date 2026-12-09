@@ -1,4 +1,4 @@
-use crate::video::{self, VideoInfo};
+use crate::video::{self, DitherMode, VideoInfo};
 use eframe::egui;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -12,6 +12,7 @@ pub struct FrameglintApp {
     duration_seconds: String,
     fps: u32,
     width: u32,
+    dither_mode: DitherMode,
     status: String,
     ffmpeg_available: bool,
     ffprobe_available: bool,
@@ -28,6 +29,7 @@ impl FrameglintApp {
             duration_seconds: "5".to_owned(),
             fps: 15,
             width: 720,
+            dither_mode: DitherMode::Sierra,
             status: "Choose a video to get started.".to_owned(),
             ffmpeg_available: video::find_tool("ffmpeg").is_ok(),
             ffprobe_available: video::find_tool("ffprobe").is_ok(),
@@ -100,13 +102,15 @@ impl FrameglintApp {
         let output = output.clone();
         let fps = self.fps;
         let width = self.width;
+        let dither_mode = self.dither_mode;
         let (sender, receiver) = mpsc::channel();
 
         self.conversion = Some(receiver);
         self.status = "Creating your GIF…".to_owned();
 
         thread::spawn(move || {
-            let result = video::convert_to_gif(&input, &output, start, duration, fps, width);
+            let result =
+                video::convert_to_gif(&input, &output, start, duration, fps, width, dither_mode);
             let _ = sender.send(result);
         });
     }
@@ -187,9 +191,36 @@ impl eframe::App for FrameglintApp {
                         ui.label("Output width");
                         ui.add(egui::Slider::new(&mut self.width, 64..=1920).suffix(" px"));
                         ui.end_row();
+
+                        ui.label("Dithering");
+                        egui::ComboBox::from_id_salt("dither_mode")
+                            .selected_text(self.dither_mode.label())
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.dither_mode,
+                                    DitherMode::Sierra,
+                                    DitherMode::Sierra.label(),
+                                );
+                                ui.selectable_value(
+                                    &mut self.dither_mode,
+                                    DitherMode::Bayer,
+                                    DitherMode::Bayer.label(),
+                                );
+                                ui.selectable_value(
+                                    &mut self.dither_mode,
+                                    DitherMode::FloydSteinberg,
+                                    DitherMode::FloydSteinberg.label(),
+                                );
+                                ui.selectable_value(
+                                    &mut self.dither_mode,
+                                    DitherMode::None,
+                                    DitherMode::None.label(),
+                                );
+                            });
+                        ui.end_row();
                     });
                 ui.label(
-                    "Height is calculated automatically to preserve the video's aspect ratio.",
+                    "Dithering controls how colors are approximated in the GIF palette.",
                 );
                 if let Some(info) = &self.video_info {
                     ui.weak(format!(
