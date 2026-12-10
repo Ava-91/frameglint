@@ -137,8 +137,7 @@ impl FrameglintApp {
                     loop_forever,
                 },
             };
-            let result =
-                video::convert_to_gif(request, cancel_receiver, event_sender.clone());
+            let result = video::convert_to_gif(request, cancel_receiver, event_sender.clone());
             let _ = event_sender.send(ConversionEvent::Finished(result));
         });
     }
