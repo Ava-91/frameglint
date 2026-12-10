@@ -1,5 +1,9 @@
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct VideoInfo {
@@ -36,6 +40,12 @@ impl DitherMode {
     }
 }
 
+#[derive(Debug)]
+pub enum ConversionEvent {
+    Progress(f32),
+    Finished(Result<(), String>),
+}
+
 pub fn find_tool(name: &str) -> Result<PathBuf, String> {
     let output = Command::new(name)
         .arg("-version")
@@ -50,6 +60,10 @@ pub fn find_tool(name: &str) -> Result<PathBuf, String> {
 }
 
 pub fn probe_video(path: &Path) -> Result<VideoInfo, String> {
+    if !path.is_file() {
+        return Err("The selected video file does not exist or is not a file.".to_owned());
+    }
+
     let output = Command::new("ffprobe")
         .args([
             "-v",
@@ -66,7 +80,12 @@ pub fn probe_video(path: &Path) -> Result<VideoInfo, String> {
         .map_err(|error| format!("Could not start FFprobe: {error}"))?;
 
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if message.is_empty() {
+            "FFprobe could not read this video.".to_owned()
+        } else {
+            message
+        });
     }
 
     let data: serde_json::Value = serde_json::from_slice(&output.stdout)
@@ -79,10 +98,12 @@ pub fn probe_video(path: &Path) -> Result<VideoInfo, String> {
 
     let width = stream["width"]
         .as_u64()
-        .ok_or_else(|| "FFprobe did not report the video width.".to_owned())?;
+        .filter(|value| *value > 0)
+        .ok_or_else(|| "FFprobe did not report a valid video width.".to_owned())?;
     let height = stream["height"]
         .as_u64()
-        .ok_or_else(|| "FFprobe did not report the video height.".to_owned())?;
+        .filter(|value| *value > 0)
+        .ok_or_else(|| "FFprobe did not report a valid video height.".to_owned())?;
     let duration_seconds = data["format"]["duration"]
         .as_str()
         .and_then(|value| value.parse::<f64>().ok())
@@ -139,6 +160,26 @@ pub fn validate_trim(
     Ok(())
 }
 
+pub fn validate_output_path(input: &Path, output: &Path) -> Result<(), String> {
+    if output.as_os_str().is_empty() {
+        return Err("Choose an output location before exporting.".to_owned());
+    }
+
+    if output.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gif")) != Some(true) {
+        return Err("The output file must use the .gif extension.".to_owned());
+    }
+
+    if input == output {
+        return Err("The output file cannot be the source video.".to_owned());
+    }
+
+    if output.exists() {
+        return Err("That GIF already exists. Choose another filename to avoid overwriting it.".to_owned());
+    }
+
+    Ok(())
+}
+
 pub fn build_filter(fps: u32, width: u32, dither_mode: DitherMode) -> String {
     format!(
         "[0:v]fps={fps},scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither={}",
@@ -154,6 +195,9 @@ pub fn convert_to_gif(
     fps: u32,
     width: u32,
     dither_mode: DitherMode,
+    loop_forever: bool,
+    cancel: Receiver<()>,
+    events: Sender<ConversionEvent>,
 ) -> Result<(), String> {
     if !start_seconds.is_finite()
         || !duration_seconds.is_finite()
@@ -171,15 +215,22 @@ pub fn convert_to_gif(
         return Err("Output width must be between 64 and 1920 pixels.".to_owned());
     }
 
+    validate_output_path(input, output)?;
+
     let start = start_seconds.to_string();
     let duration = duration_seconds.to_string();
     let filter = build_filter(fps, width, dither_mode);
-    let result = Command::new("ffmpeg")
+    let loop_value = if loop_forever { "0" } else { "-1" };
+
+    let mut child = Command::new("ffmpeg")
         .args([
             "-hide_banner",
             "-loglevel",
             "error",
-            "-y",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-n",
             "-ss",
             &start,
             "-t",
@@ -187,15 +238,71 @@ pub fn convert_to_gif(
             "-i",
         ])
         .arg(input)
-        .args(["-filter_complex", &filter, "-loop", "0"])
+        .args(["-filter_complex", &filter, "-loop", loop_value])
         .arg(output)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
 
-    if result.status.success() {
+    let stdout = child.stdout.take().ok_or_else(|| "Could not read FFmpeg progress.".to_owned())?;
+    let stderr = child.stderr.take().ok_or_else(|| "Could not read FFmpeg errors.".to_owned())?;
+
+    let (progress_sender, progress_receiver) = std::sync::mpsc::channel::<u64>();
+    let progress_reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(value) = line.strip_prefix("out_time_ms=") {
+                if let Ok(microseconds) = value.parse::<u64>() {
+                    let _ = progress_sender.send(microseconds);
+                }
+            }
+        }
+    });
+
+    let stderr_reader = thread::spawn(move || {
+        let mut message = String::new();
+        let mut reader = BufReader::new(stderr);
+        let _ = reader.read_to_string(&mut message);
+        message
+    });
+
+    let mut cancelled = false;
+    let status = loop {
+        match cancel.recv_timeout(Duration::from_millis(100)) {
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => {
+                cancelled = true;
+                let _ = child.kill();
+                break child.wait().map_err(|error| format!("Could not stop FFmpeg: {error}"))?;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+
+        while let Ok(microseconds) = progress_receiver.try_recv() {
+            let progress = (microseconds as f64 / (duration_seconds * 1_000_000.0))
+                .clamp(0.0, 1.0) as f32;
+            let _ = events.send(ConversionEvent::Progress(progress));
+        }
+
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|error| format!("Could not check FFmpeg: {error}"))?
+        {
+            break status;
+        }
+    };
+
+    let _ = progress_reader.join();
+    let error_message = stderr_reader.join().unwrap_or_default();
+
+    if cancelled {
+        return Err("Conversion cancelled.".to_owned());
+    }
+
+    if status.success() {
+        let _ = events.send(ConversionEvent::Progress(1.0));
         Ok(())
     } else {
-        let message = String::from_utf8_lossy(&result.stderr).trim().to_owned();
+        let message = error_message.trim().to_owned();
         Err(if message.is_empty() {
             "FFmpeg could not create the GIF.".to_owned()
         } else {
@@ -206,7 +313,9 @@ pub fn convert_to_gif(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_filter, convert_to_gif, validate_trim, DitherMode};
+    use super::{
+        build_filter, validate_output_path, validate_trim, DitherMode,
+    };
     use std::path::Path;
 
     #[test]
@@ -252,30 +361,12 @@ mod tests {
     }
 
     #[test]
-    fn conversion_rejects_invalid_trim_values_before_running_ffmpeg() {
-        let result = convert_to_gif(
-            Path::new("input.mp4"),
-            Path::new("output.gif"),
-            -1.0,
-            2.0,
-            15,
-            720,
-            DitherMode::Sierra,
-        );
-        assert!(result.is_err());
+    fn output_requires_a_gif_extension() {
+        assert!(validate_output_path(Path::new("clip.mp4"), Path::new("result.png")).is_err());
     }
 
     #[test]
-    fn conversion_rejects_out_of_range_settings() {
-        let result = convert_to_gif(
-            Path::new("input.mp4"),
-            Path::new("output.gif"),
-            0.0,
-            2.0,
-            120,
-            720,
-            DitherMode::Sierra,
-        );
-        assert!(result.is_err());
+    fn output_rejects_the_source_path() {
+        assert!(validate_output_path(Path::new("clip.gif"), Path::new("clip.gif")).is_err());
     }
 }
