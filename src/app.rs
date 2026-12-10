@@ -210,13 +210,15 @@ impl eframe::App for FrameglintApp {
                     .show(ui, |ui| {
                         ui.label("Start time (seconds)");
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.start_seconds).desired_width(100.0),
+                            egui::TextEdit::singleline(&mut self.start_seconds)
+                                .desired_width(100.0),
                         );
                         ui.end_row();
 
                         ui.label("Duration (seconds)");
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.duration_seconds).desired_width(100.0),
+                            egui::TextEdit::singleline(&mut self.duration_seconds)
+                                .desired_width(100.0),
                         );
                         ui.end_row();
 
