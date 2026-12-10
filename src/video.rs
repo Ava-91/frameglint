@@ -246,7 +246,7 @@ pub fn convert_to_gif(
         return Err("Output width must be between 64 and 1920 pixels.".to_owned());
     }
 
-    validate_output_path(input, output)?;
+    validate_output_path(&input, &output)?;
 
     let start = start_seconds.to_string();
     let duration = duration_seconds.to_string();
@@ -268,9 +268,9 @@ pub fn convert_to_gif(
             &duration,
             "-i",
         ])
-        .arg(input)
+        .arg(&input)
         .args(["-filter_complex", &filter, "-loop", loop_value])
-        .arg(output)
+        .arg(&output)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -334,6 +334,7 @@ pub fn convert_to_gif(
     let error_message = stderr_reader.join().unwrap_or_default();
 
     if cancelled {
+        let _ = std::fs::remove_file(&output);
         return Err("Conversion cancelled.".to_owned());
     }
 
@@ -341,6 +342,7 @@ pub fn convert_to_gif(
         let _ = events.send(ConversionEvent::Progress(1.0));
         Ok(())
     } else {
+        let _ = std::fs::remove_file(&output);
         let message = error_message.trim().to_owned();
         Err(if message.is_empty() {
             "FFmpeg could not create the GIF.".to_owned()
