@@ -1,4 +1,6 @@
-use crate::video::{self, ConversionEvent, DitherMode, VideoInfo};
+use crate::video::{
+    self, ConversionEvent, ConversionOptions, ConversionRequest, DitherMode, VideoInfo,
+};
 use eframe::egui;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -123,18 +125,20 @@ impl FrameglintApp {
         self.status = "Creating your GIF…".to_owned();
 
         thread::spawn(move || {
-            let result = video::convert_to_gif(
-                &input,
-                &output,
-                start,
-                duration,
-                fps,
-                width,
-                dither_mode,
-                loop_forever,
-                cancel_receiver,
-                event_sender.clone(),
-            );
+            let request = ConversionRequest {
+                input,
+                output,
+                options: ConversionOptions {
+                    start_seconds: start,
+                    duration_seconds: duration,
+                    fps,
+                    width,
+                    dither_mode,
+                    loop_forever,
+                },
+            };
+            let result =
+                video::convert_to_gif(request, cancel_receiver, event_sender.clone());
             let _ = event_sender.send(ConversionEvent::Finished(result));
         });
     }
