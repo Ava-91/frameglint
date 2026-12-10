@@ -165,7 +165,12 @@ pub fn validate_output_path(input: &Path, output: &Path) -> Result<(), String> {
         return Err("Choose an output location before exporting.".to_owned());
     }
 
-    if output.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("gif")) != Some(true) {
+    if output
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.eq_ignore_ascii_case("gif"))
+        != Some(true)
+    {
         return Err("The output file must use the .gif extension.".to_owned());
     }
 
@@ -174,7 +179,9 @@ pub fn validate_output_path(input: &Path, output: &Path) -> Result<(), String> {
     }
 
     if output.exists() {
-        return Err("That GIF already exists. Choose another filename to avoid overwriting it.".to_owned());
+        return Err(
+            "That GIF already exists. Choose another filename to avoid overwriting it.".to_owned(),
+        );
     }
 
     Ok(())
@@ -245,8 +252,14 @@ pub fn convert_to_gif(
         .spawn()
         .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
 
-    let stdout = child.stdout.take().ok_or_else(|| "Could not read FFmpeg progress.".to_owned())?;
-    let stderr = child.stderr.take().ok_or_else(|| "Could not read FFmpeg errors.".to_owned())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Could not read FFmpeg progress.".to_owned())?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "Could not read FFmpeg errors.".to_owned())?;
 
     let (progress_sender, progress_receiver) = std::sync::mpsc::channel::<u64>();
     let progress_reader = thread::spawn(move || {
@@ -313,9 +326,7 @@ pub fn convert_to_gif(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        build_filter, validate_output_path, validate_trim, DitherMode,
-    };
+    use super::{build_filter, validate_output_path, validate_trim, DitherMode};
     use std::path::Path;
 
     #[test]
