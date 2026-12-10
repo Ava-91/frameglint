@@ -288,11 +288,13 @@ pub fn convert_to_gif(
     let (progress_sender, progress_receiver) = std::sync::mpsc::channel::<u64>();
     let progress_reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Some(value) = line.strip_prefix("out_time_ms=") {
-                if let Ok(microseconds) = value.parse::<u64>() {
-                    let _ = progress_sender.send(microseconds);
-                }
-            }
+            let Some(value) = line.strip_prefix("out_time_ms=") else {
+                continue;
+            };
+            let Ok(microseconds) = value.parse::<u64>() else {
+                continue;
+            };
+            let _ = progress_sender.send(microseconds);
         }
     });
 
