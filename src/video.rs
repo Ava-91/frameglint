@@ -40,6 +40,23 @@ impl DitherMode {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ConversionOptions {
+    pub start_seconds: f64,
+    pub duration_seconds: f64,
+    pub fps: u32,
+    pub width: u32,
+    pub dither_mode: DitherMode,
+    pub loop_forever: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConversionRequest {
+    pub input: PathBuf,
+    pub output: PathBuf,
+    pub options: ConversionOptions,
+}
+
 #[derive(Debug)]
 pub enum ConversionEvent {
     Progress(f32),
@@ -195,17 +212,24 @@ pub fn build_filter(fps: u32, width: u32, dither_mode: DitherMode) -> String {
 }
 
 pub fn convert_to_gif(
-    input: &Path,
-    output: &Path,
-    start_seconds: f64,
-    duration_seconds: f64,
-    fps: u32,
-    width: u32,
-    dither_mode: DitherMode,
-    loop_forever: bool,
+    request: ConversionRequest,
     cancel: Receiver<()>,
     events: Sender<ConversionEvent>,
 ) -> Result<(), String> {
+    let ConversionRequest {
+        input,
+        output,
+        options,
+    } = request;
+    let ConversionOptions {
+        start_seconds,
+        duration_seconds,
+        fps,
+        width,
+        dither_mode,
+        loop_forever,
+    } = options;
+
     if !start_seconds.is_finite()
         || !duration_seconds.is_finite()
         || start_seconds < 0.0
