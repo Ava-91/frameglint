@@ -285,14 +285,16 @@ pub fn convert_to_gif(
             Ok(()) | Err(RecvTimeoutError::Disconnected) => {
                 cancelled = true;
                 let _ = child.kill();
-                break child.wait().map_err(|error| format!("Could not stop FFmpeg: {error}"))?;
+                break child
+                    .wait()
+                    .map_err(|error| format!("Could not stop FFmpeg: {error}"))?;
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
 
         while let Ok(microseconds) = progress_receiver.try_recv() {
-            let progress = (microseconds as f64 / (duration_seconds * 1_000_000.0))
-                .clamp(0.0, 1.0) as f32;
+            let progress =
+                (microseconds as f64 / (duration_seconds * 1_000_000.0)).clamp(0.0, 1.0) as f32;
             let _ = events.send(ConversionEvent::Progress(progress));
         }
 
