@@ -1,0 +1,89 @@
+name: Windows Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build portable Windows x64 ZIP
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          target: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Cargo files
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-targets
+
+      - name: Build release executable
+        run: cargo build --release --target x86_64-pc-windows-msvc
+        env:
+          # Statically link the MSVC C runtime so users do not need to install
+          # the Visual C++ Redistributable just to launch Frameglint.
+          RUSTFLAGS: -C target-feature=+crt-static
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $package = "Frameglint-Windows-x64"
+          $exe = "target/x86_64-pc-windows-msvc/release/frameglint.exe"
+
+          if (!(Test-Path $exe)) {
+            throw "Frameglint executable not found: $exe"
+          }
+
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item $exe "$package/Frameglint.exe"
+
+          @"
+          Frameglint - Windows x64
+
+          Requirements:
+          - Windows 10 or newer (64-bit)
+          - FFmpeg and FFprobe installed and available through PATH
+
+          To run:
+          1. Extract this ZIP to a folder.
+          2. Confirm that ffmpeg -version and ffprobe -version
+             work in Command Prompt or PowerShell.
+          3. Double-click Frameglint.exe.
+
+          Rust, Cargo, Node.js, Visual Studio Build Tools, and the
+          Visual C++ Redistributable are not required to run Frameglint.
+
+          Frameglint processes files locally. FFmpeg and FFprobe are
+          separate dependencies and are not bundled in this ZIP.
+          "@ | Set-Content -Path "$package/README.txt" -Encoding utf8
+
+          Compress-Archive -Path "$package/*" -DestinationPath "Frameglint-Windows-x64.zip" -Force
+
+      - name: Attach ZIP to the GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Frameglint-Windows-x64.zip
+          fail_on_unmatched_files: true
