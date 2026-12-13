@@ -44,38 +44,30 @@ impl FrameglintApp {
         widgets.noninteractive.bg_stroke =
             egui::Stroke::new(1.0, egui::Color32::from_rgb(43, 54, 47));
         widgets.inactive.bg_fill = egui::Color32::from_rgb(29, 40, 33);
-        widgets.inactive.bg_stroke =
-            egui::Stroke::new(1.0, egui::Color32::from_rgb(54, 68, 58));
+        widgets.inactive.bg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(54, 68, 58));
         widgets.hovered.bg_fill = egui::Color32::from_rgb(42, 62, 47);
-        widgets.hovered.bg_stroke =
-            egui::Stroke::new(1.0, egui::Color32::from_rgb(91, 133, 100));
+        widgets.hovered.bg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(91, 133, 100));
         widgets.active.bg_fill = egui::Color32::from_rgb(49, 79, 57);
-        widgets.active.bg_stroke =
-            egui::Stroke::new(1.0, egui::Color32::from_rgb(126, 171, 137));
+        widgets.active.bg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(126, 171, 137));
 
         style.spacing.item_spacing = egui::vec2(10.0, 9.0);
         style.spacing.button_padding = egui::vec2(12.0, 7.0);
         style.spacing.interact_size.y = 32.0;
-        style.text_styles.insert(
-            egui::TextStyle::Heading,
-            egui::FontId::proportional(23.0),
-        );
-        style.text_styles.insert(
-            egui::TextStyle::Body,
-            egui::FontId::proportional(14.0),
-        );
-        style.text_styles.insert(
-            egui::TextStyle::Button,
-            egui::FontId::proportional(13.5),
-        );
-        style.text_styles.insert(
-            egui::TextStyle::Small,
-            egui::FontId::proportional(11.5),
-        );
-        style.text_styles.insert(
-            egui::TextStyle::Monospace,
-            egui::FontId::monospace(12.0),
-        );
+        style
+            .text_styles
+            .insert(egui::TextStyle::Heading, egui::FontId::proportional(23.0));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(13.5));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
         creation_context.egui_ctx.set_style(style);
 
         Self {
