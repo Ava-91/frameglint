@@ -26,7 +26,8 @@ pub struct FrameglintApp {
 
 impl FrameglintApp {
     pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
-        let mut style = (*creation_context.egui_ctx.style()).clone();
+        creation_context.egui_ctx.set_theme(egui::Theme::Dark);
+        let mut style = (*creation_context.egui_ctx.style_of(egui::Theme::Dark)).clone();
         style.visuals = egui::Visuals::dark();
         style.visuals.panel_fill = egui::Color32::from_rgb(16, 22, 19);
         style.visuals.window_fill = egui::Color32::from_rgb(16, 22, 19);
@@ -68,7 +69,9 @@ impl FrameglintApp {
         style
             .text_styles
             .insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.0));
-        creation_context.egui_ctx.set_style(style);
+        creation_context
+            .egui_ctx
+            .set_style_of(egui::Theme::Dark, style);
 
         Self {
             input_path: None,
