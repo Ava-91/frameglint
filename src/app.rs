@@ -25,7 +25,59 @@ pub struct FrameglintApp {
 }
 
 impl FrameglintApp {
-    pub fn new(_creation_context: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
+        let mut style = (*creation_context.egui_ctx.style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.panel_fill = egui::Color32::from_rgb(16, 22, 19);
+        style.visuals.window_fill = egui::Color32::from_rgb(16, 22, 19);
+        style.visuals.extreme_bg_color = egui::Color32::from_rgb(10, 14, 12);
+        style.visuals.faint_bg_color = egui::Color32::from_rgb(25, 34, 29);
+        style.visuals.code_bg_color = egui::Color32::from_rgb(22, 31, 26);
+        style.visuals.text_color = egui::Color32::from_rgb(226, 234, 228);
+        style.visuals.weak_text_color = egui::Color32::from_rgb(145, 158, 149);
+        style.visuals.selection.bg_fill = egui::Color32::from_rgb(43, 72, 53);
+        style.visuals.selection.stroke =
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(126, 171, 137));
+
+        let widgets = &mut style.visuals.widgets;
+        widgets.noninteractive.bg_fill = egui::Color32::from_rgb(22, 30, 25);
+        widgets.noninteractive.bg_stroke =
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(43, 54, 47));
+        widgets.inactive.bg_fill = egui::Color32::from_rgb(29, 40, 33);
+        widgets.inactive.bg_stroke =
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(54, 68, 58));
+        widgets.hovered.bg_fill = egui::Color32::from_rgb(42, 62, 47);
+        widgets.hovered.bg_stroke =
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(91, 133, 100));
+        widgets.active.bg_fill = egui::Color32::from_rgb(49, 79, 57);
+        widgets.active.bg_stroke =
+            egui::Stroke::new(1.0, egui::Color32::from_rgb(126, 171, 137));
+
+        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.button_padding = egui::vec2(12.0, 7.0);
+        style.spacing.interact_size.y = 32.0;
+        style.text_styles.insert(
+            egui::TextStyle::Heading,
+            egui::FontId::proportional(23.0),
+        );
+        style.text_styles.insert(
+            egui::TextStyle::Body,
+            egui::FontId::proportional(14.0),
+        );
+        style.text_styles.insert(
+            egui::TextStyle::Button,
+            egui::FontId::proportional(13.5),
+        );
+        style.text_styles.insert(
+            egui::TextStyle::Small,
+            egui::FontId::proportional(11.5),
+        );
+        style.text_styles.insert(
+            egui::TextStyle::Monospace,
+            egui::FontId::monospace(12.0),
+        );
+        creation_context.egui_ctx.set_style(style);
+
         Self {
             input_path: None,
             output_path: None,
@@ -176,15 +228,40 @@ impl eframe::App for FrameglintApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.check_conversion();
 
+        ui.spacing_mut().item_spacing = egui::vec2(10.0, 9.0);
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.heading("Frameglint");
-                ui.label("Make moments move.");
-                ui.add_space(16.0);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("●")
+                        .color(egui::Color32::from_rgb(126, 171, 137))
+                        .size(18.0),
+                );
+                ui.vertical(|ui| {
+                    ui.heading("Frameglint");
+                    ui.label(
+                        egui::RichText::new("MAKE MOMENTS MOVE")
+                            .size(10.5)
+                            .strong()
+                            .color(egui::Color32::from_rgb(145, 158, 149)),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let tools_ready = self.ffmpeg_available && self.ffprobe_available;
+                    let (label, color) = if tools_ready {
+                        ("FFMPEG READY", egui::Color32::from_rgb(126, 171, 137))
+                    } else {
+                        ("FFMPEG REQUIRED", egui::Color32::from_rgb(218, 181, 106))
+                    };
+                    ui.label(egui::RichText::new(label).size(10.5).strong().color(color));
+                });
             });
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(8.0);
 
             ui.group(|ui| {
-                ui.heading("1. Choose a video");
+                ui.label(egui::RichText::new("01  /  SOURCE VIDEO").size(11.0).strong().color(egui::Color32::from_rgb(145, 158, 149)));
                 if ui.button("Browse video…").clicked() && self.conversion.is_none() {
                     self.choose_video();
                 }
@@ -206,7 +283,7 @@ impl eframe::App for FrameglintApp {
             ui.add_space(12.0);
 
             ui.group(|ui| {
-                ui.heading("2. Customize your GIF");
+                ui.label(egui::RichText::new("02  /  GIF SETTINGS").size(11.0).strong().color(egui::Color32::from_rgb(145, 158, 149)));
                 egui::Grid::new("export_settings")
                     .num_columns(2)
                     .spacing([16.0, 10.0])
@@ -278,7 +355,7 @@ impl eframe::App for FrameglintApp {
             ui.add_space(12.0);
 
             ui.group(|ui| {
-                ui.heading("3. Export");
+                ui.label(egui::RichText::new("03  /  EXPORT").size(11.0).strong().color(egui::Color32::from_rgb(145, 158, 149)));
                 if ui.button("Choose output file…").clicked() && self.conversion.is_none() {
                     self.choose_output();
                 }
@@ -295,11 +372,26 @@ impl eframe::App for FrameglintApp {
                 }
 
                 let busy = self.conversion.is_some();
-                ui.add_enabled_ui(!busy && tools_ready && self.video_info.is_some(), |ui| {
-                    if ui.button("Create GIF").clicked() {
-                        self.start_conversion();
-                    }
-                });
+                let can_export = !busy && tools_ready && self.video_info.is_some();
+                if ui
+                    .add_enabled(
+                        can_export,
+                        egui::Button::new(
+                            egui::RichText::new("Create GIF  →")
+                                .strong()
+                                .color(egui::Color32::from_rgb(235, 242, 236)),
+                        )
+                        .fill(egui::Color32::from_rgb(49, 79, 57))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgb(91, 133, 100),
+                        ))
+                        .min_size(egui::vec2(156.0, 38.0)),
+                    )
+                    .clicked()
+                {
+                    self.start_conversion();
+                }
 
                 if busy {
                     ui.add(egui::ProgressBar::new(self.progress).show_percentage());
@@ -314,7 +406,20 @@ impl eframe::App for FrameglintApp {
             });
 
             ui.add_space(12.0);
-            ui.weak("Your video stays on this computer. Frameglint does not upload files.");
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("LOCAL PROCESSING")
+                        .size(10.5)
+                        .strong()
+                        .color(egui::Color32::from_rgb(126, 171, 137)),
+                );
+                ui.label(
+                    egui::RichText::new("Your video never leaves this computer.")
+                        .size(11.5)
+                        .color(egui::Color32::from_rgb(145, 158, 149)),
+                );
+            });
         });
     }
 }
